@@ -56,14 +56,26 @@ async function runStep(
 // File upload testing
 // ============================================================================
 
+/** A file uploaded by testEntity, deleted at cleanup from the store it went to */
+interface UploadedTestFile {
+  field: string;
+  path: string;
+  private: boolean;
+}
+
 async function uploadTestFiles(
   fileFields: EntityField[],
   storage: NonNullable<TestEntityOptions['providers']['storage']>,
   storagePath?: string,
   signal?: AbortSignal
-): Promise<{ results: TestStepResult[]; values: Record<string, unknown> }> {
+): Promise<{
+  results: TestStepResult[];
+  values: Record<string, unknown>;
+  uploads: UploadedTestFile[];
+}> {
   const results: TestStepResult[] = [];
   const values: Record<string, unknown> = {};
+  const uploads: UploadedTestFile[] = [];
 
   for (const field of fileFields) {
     const isImage = ['image', 'images', 'avatar'].includes(field.type);
@@ -75,6 +87,13 @@ async function uploadTestFiles(
       typeof fieldSpecific.storagePath === 'string'
         ? fieldSpecific.storagePath
         : undefined) ?? storagePath;
+    // File / document fields with fieldSpecific.private go to the adapter's private store
+    // (stored value `{ private: true, path }`), as the form uploads them; images are public.
+    const isPrivate =
+      !isImage &&
+      !!fieldSpecific &&
+      'private' in fieldSpecific &&
+      fieldSpecific.private === true;
 
     const stepName: TestStep = isImage ? 'upload-image' : 'upload-file';
 
@@ -84,16 +103,38 @@ async function uploadTestFiles(
       const filename = `dndev_test_${field.name}_${Date.now()}.${ext}`;
 
       console.log(
-        `  [${field.name}] uploading to ${fieldStoragePath ?? '(root)'}/${filename}`
+        `  [${field.name}] uploading to ${isPrivate ? 'private store ' : ''}${fieldStoragePath ?? '(root)'}/${filename}`
       );
 
-      const uploadResult = await storage.upload(blob, {
+      const uploadOptions = {
         storagePath: fieldStoragePath,
         filename,
         signal,
-        onProgress: (pct) => {
+        onProgress: (pct: number) => {
           console.log(`  [${field.name}] progress: ${pct}%`);
         },
+      };
+
+      if (isPrivate) {
+        const { path } = await storage.uploadPrivate(blob, uploadOptions);
+        uploads.push({ field: field.name, path, private: true });
+        console.log(`  [${field.name}] uploaded (private): path=${path}`);
+        const asset = {
+          private: true,
+          path,
+          filename,
+          size: blob.size,
+          mimeType: blob.type,
+        };
+        values[field.name] = isMulti ? [asset] : asset;
+        return { path };
+      }
+
+      const uploadResult = await storage.upload(blob, uploadOptions);
+      uploads.push({
+        field: field.name,
+        path: uploadResult.path,
+        private: false,
       });
 
       console.log(
@@ -128,7 +169,7 @@ async function uploadTestFiles(
     }
   }
 
-  return { results, values };
+  return { results, values, uploads };
 }
 
 // ============================================================================
@@ -194,11 +235,16 @@ export async function testEntity(
   // ── Step 0b: Upload test files (if storage provided + entity has file fields) ──
 
   const fileFields = getFileFields(entity);
+  let uploads: UploadedTestFile[] = [];
   if (fileFields.length > 0 && providers.storage) {
-    const { results: uploadResults, values: fileValues } =
-      await uploadTestFiles(fileFields, providers.storage, storagePath, signal);
+    const {
+      results: uploadResults,
+      values: fileValues,
+      uploads: uploaded,
+    } = await uploadTestFiles(fileFields, providers.storage, storagePath, signal);
     steps.push(...uploadResults);
     payload = { ...payload, ...fileValues };
+    uploads = uploaded;
   } else if (fileFields.length > 0 && !providers.storage) {
     console.log(
       `  [warn] Entity has ${fileFields.length} file field(s) but no storage provider — skipping uploads`
@@ -341,12 +387,40 @@ export async function testEntity(
 
   // ── Step 6: Delete ────────────────────────────────────────────────────
 
+  let recordGone = !createdId;
   if (!skip.includes('delete') && createdId && cleanup) {
     const deleteResult = await runStep('delete', async () => {
       console.log(`  [delete] ${createdId}`);
       await crud.delete(collection, createdId!);
     });
     steps.push(deleteResult);
+    recordGone = deleteResult.passed;
+  }
+
+  // ── Step 7: Delete the uploaded files ─────────────────────────────────
+  // With their record (or when no record was created): public via delete, private via
+  // deletePrivate. Each delete is a step: a failure fails the run. Kept when the record is
+  // kept (skip 'delete', cleanup false) or its delete failed: the record still points at them.
+
+  if (
+    !skip.includes('delete') &&
+    cleanup &&
+    recordGone &&
+    uploads.length > 0 &&
+    providers.storage
+  ) {
+    const storage = providers.storage;
+    for (const file of uploads) {
+      const fileResult = await runStep('delete-file', async () => {
+        console.log(
+          `  [delete-file] ${file.field}: ${file.private ? 'private ' : ''}${file.path}`
+        );
+        if (file.private) await storage.deletePrivate(file.path, { signal });
+        else await storage.delete(file.path, { signal });
+        return file;
+      });
+      steps.push(fileResult);
+    }
   }
 
   return buildResult(entity, collection, steps, createdId, payload, totalStart);

@@ -37,7 +37,11 @@ export interface TestEntityOptions {
   providers: TestProviders;
   /** Partial payload overrides (merged with generated values) */
   payload?: Record<string, unknown>;
-  /** Delete created entity after test (default: true) */
+  /**
+   * Delete the created entity after the test, then every file uploaded for it (public:
+   * `storage.delete`, private: `storage.deletePrivate`; a failed file delete fails the run).
+   * Files are kept when the record is kept or its delete failed (default: true).
+   */
   cleanup?: boolean;
   /**
    * Role the update step writes as: the updated field is one editable on edit for
@@ -78,6 +82,8 @@ export type TestStep =
   | 'listCard'
   | 'update'
   | 'delete'
+  /** Cleanup: one file uploaded by testEntity, deleted with its record */
+  | 'delete-file'
   | 'storage-upload'
   | 'storage-get-url'
   | 'storage-delete'
