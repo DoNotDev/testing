@@ -19,7 +19,7 @@ const entity = defineEntity({
   collection: 'movements',
   fields: {
     note: { name: 'note', label: 'note', type: 'text', visibility: 'admin', validation: {} },
-    proof: { name: 'proof', label: 'proof', type: 'document', visibility: 'admin', options: { fieldSpecific: { storagePath: 'stock', private: true } } },
+    proof: { name: 'proof', label: 'proof', type: 'document', visibility: 'admin', options: { fieldSpecific: { storagePath: 'stock', bucket: 'stock-proofs', private: true } } },
     manual: { name: 'manual', label: 'manual', type: 'document', visibility: 'guest', options: { fieldSpecific: { storagePath: 'docs' } } },
   },
 });
@@ -46,7 +46,7 @@ function providers(options?: { deleteFails?: boolean; recordDeleteFails?: boolea
       ? vi.fn(async () => {
           throw new Error('Object not found');
         })
-      : vi.fn(async () => undefined),
+      : vi.fn(async (_p: string, _o?: { signal?: AbortSignal; bucket?: string }) => undefined),
     getSignedUrl: vi.fn(async () => 'https://signed'),
   } satisfies IStorageAdapter;
   return { crud, storage, add };
@@ -61,7 +61,7 @@ describe('testEntity — private file fields', () => {
     await testEntity(entity, { providers: { crud, storage }, skip: ['get', 'list', 'listCard', 'update', 'delete'] });
 
     expect(storage.uploadPrivate).toHaveBeenCalledTimes(1);
-    expect(storage.uploadPrivate.mock.calls[0]?.[1]?.storagePath).toBe('stock');
+    expect(storage.uploadPrivate.mock.calls[0]?.[1]).toMatchObject({ storagePath: 'stock', bucket: 'stock-proofs' });
     expect(storage.upload).toHaveBeenCalledTimes(1);
     expect(storage.upload.mock.calls[0]?.[1]?.storagePath).toBe('docs');
 
@@ -87,6 +87,7 @@ describe('testEntity — cleanup deletes the uploaded files', () => {
     expect(result.passed).toBe(true);
     expect(storage.deletePrivate).toHaveBeenCalledTimes(1);
     expect(pathArg(storage.deletePrivate)).toBe((await storage.uploadPrivate.mock.results[0]!.value).path);
+    expect(storage.deletePrivate.mock.calls[0]?.[1]).toMatchObject({ bucket: 'stock-proofs' });
     expect(storage.delete).toHaveBeenCalledTimes(1);
     expect(pathArg(storage.delete)).toBe((await storage.upload.mock.results[0]!.value).path);
     expect(result.steps.filter((s) => s.step === 'delete-file')).toHaveLength(2);

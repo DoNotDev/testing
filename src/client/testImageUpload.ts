@@ -122,6 +122,7 @@ export async function testImageUpload(
   const {
     fns,
     storagePath,
+    bucket,
     verifyUrls = true,
     cleanup = true,
     signal,
@@ -219,6 +220,7 @@ export async function testImageUpload(
 
     const out = await fns.uploadImage(fullBlob!, thumbBlob!, file.name, {
       storagePath,
+      bucket,
       signal,
       onProgress: (p) => {
         console.log(`    progress: ${Math.round(p.progress)}%`);

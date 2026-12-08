@@ -64,6 +64,8 @@ export interface TestStorageOptions {
   storage: IStorageAdapter;
   /** Folder path within bucket */
   storagePath?: string;
+  /** Bucket to test (an upload field's `fieldSpecific.bucket`); omit for the adapter's default */
+  bucket?: string;
   /** AbortSignal for cancellation */
   signal?: AbortSignal;
 }
@@ -200,6 +202,7 @@ export interface ImagePipelineFns {
     filename: string,
     options?: {
       storagePath?: string;
+      bucket?: string;
       onProgress?: (p: {
         bytesTransferred: number;
         totalBytes: number;
@@ -220,6 +223,8 @@ export interface TestImageUploadOptions {
   file?: File;
   /** Storage path (folder within bucket) */
   storagePath?: string;
+  /** Bucket (the image field's `fieldSpecific.bucket`); omit for the adapter's default */
+  bucket?: string;
   /** Verify uploaded URLs are accessible via fetch HEAD (default: true) */
   verifyUrls?: boolean;
   /** Delete uploaded images after test (default: true) */

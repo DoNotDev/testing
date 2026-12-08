@@ -19,82 +19,16 @@ import type {
 // ============================================================================
 
 /**
- * Generate a minimal valid PNG blob for testing image uploads
+ * Generate a minimal valid WebP blob (1x1, lossless) for testing image uploads: image
+ * fields store WebP only, and the generated storage rules of their bucket allow
+ * `image/webp` only.
  */
 export function createTestImageBlob(): Blob {
-  // 1x1 red PNG (68 bytes)
-  const png = new Uint8Array([
-    0x89,
-    0x50,
-    0x4e,
-    0x47,
-    0x0d,
-    0x0a,
-    0x1a,
-    0x0a, // PNG signature
-    0x00,
-    0x00,
-    0x00,
-    0x0d,
-    0x49,
-    0x48,
-    0x44,
-    0x52, // IHDR chunk
-    0x00,
-    0x00,
-    0x00,
-    0x01,
-    0x00,
-    0x00,
-    0x00,
-    0x01,
-    0x08,
-    0x02,
-    0x00,
-    0x00,
-    0x00,
-    0x90,
-    0x77,
-    0x53,
-    0xde,
-    0x00,
-    0x00,
-    0x00,
-    0x0c,
-    0x49,
-    0x44,
-    0x41, // IDAT chunk
-    0x54,
-    0x08,
-    0xd7,
-    0x63,
-    0xf8,
-    0xcf,
-    0xc0,
-    0x00,
-    0x00,
-    0x00,
-    0x02,
-    0x00,
-    0x01,
-    0xe2,
-    0x21,
-    0xbc,
-    0x33,
-    0x00,
-    0x00,
-    0x00,
-    0x00,
-    0x49,
-    0x45,
-    0x4e, // IEND chunk
-    0x44,
-    0xae,
-    0x42,
-    0x60,
-    0x82,
-  ]);
-  return new Blob([png], { type: 'image/png' });
+  const webp = Uint8Array.from(
+    atob('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=='),
+    (char) => char.charCodeAt(0)
+  );
+  return new Blob([webp], { type: 'image/webp' });
 }
 
 /**
@@ -147,7 +81,7 @@ async function runStep(
  * import { SupabaseStorageAdapter } from '@donotdev/supabase';
  *
  * const result = await testStorage({
- *   storage: new SupabaseStorageAdapter(supabase, 'uploads'),
+ *   storage: new SupabaseStorageAdapter(supabase),
  *   storagePath: 'test',
  * });
  * ```
@@ -155,7 +89,7 @@ async function runStep(
 export async function testStorage(
   options: TestStorageOptions
 ): Promise<TestStorageResult> {
-  const { storage, storagePath, signal } = options;
+  const { storage, storagePath, bucket, signal } = options;
   const totalStart = performance.now();
   const steps: TestStepResult[] = [];
   let uploadedPath: string | undefined;
@@ -165,7 +99,8 @@ export async function testStorage(
     const blob = createTestImageBlob();
     const result = await storage.upload(blob, {
       storagePath,
-      filename: `dndev_test_${Date.now()}.png`,
+      bucket,
+      filename: `dndev_test_${Date.now()}.webp`,
       signal,
     });
     uploadedPath = result.path;
@@ -176,7 +111,7 @@ export async function testStorage(
   // Step 2: Get URL (only if upload succeeded)
   if (uploadResult.passed && uploadedPath) {
     const getUrlResult = await runStep('storage-get-url', async () => {
-      return storage.getUrl(uploadedPath!);
+      return storage.getUrl(uploadedPath!, { bucket });
     });
     steps.push(getUrlResult);
   }
@@ -184,7 +119,7 @@ export async function testStorage(
   // Step 3: Delete (cleanup, only if upload succeeded)
   if (uploadResult.passed && uploadedPath) {
     const deleteResult = await runStep('storage-delete', async () => {
-      await storage.delete(uploadedPath!);
+      await storage.delete(uploadedPath!, { bucket });
     });
     steps.push(deleteResult);
   }

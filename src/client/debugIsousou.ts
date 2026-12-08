@@ -66,6 +66,9 @@ export async function debugIsousou(
   } = options;
 
   const storage = getProvider('storage');
+  // Bucket of the apartment pictures (fieldSpecific.bucket), where the form uploads them
+  const bucket: string | undefined =
+    apartmentEntity?.fields?.pictures?.options?.fieldSpecific?.bucket;
   const crud = getProvider('crud');
   const callable = getProvider('callable');
 
@@ -87,10 +90,10 @@ export async function debugIsousou(
     );
 
     console.log('\n--- 1a: Upload to bucket root (no storagePath) ---');
-    const storageRoot = await testStorage({ storage });
+    const storageRoot = await testStorage({ storage, bucket });
 
     console.log('\n--- 1b: Upload to storagePath "test" ---');
-    const storageSub = await testStorage({ storage, storagePath: 'test' });
+    const storageSub = await testStorage({ storage, storagePath: 'test', bucket });
 
     if (!storageRoot.passed && storageSub.passed) {
       console.log(
@@ -139,13 +142,13 @@ export async function debugIsousou(
 
       // Generated test image
       console.log('\n--- Generated 100x100 test image ---');
-      await testImageUpload({ fns: pipeline });
+      await testImageUpload({ fns: pipeline, bucket });
 
       // Real files if provided
       if (files && files.length > 0) {
         for (const file of files) {
           console.log(`\n--- Real file: ${file.name} (${file.size}B) ---`);
-          await testImageUpload({ fns: pipeline, file });
+          await testImageUpload({ fns: pipeline, file, bucket });
         }
       }
     } else {

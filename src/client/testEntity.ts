@@ -61,6 +61,8 @@ interface UploadedTestFile {
   field: string;
   path: string;
   private: boolean;
+  /** Bucket of the file (`fieldSpecific.bucket`), undefined for the adapter's default (public or private) */
+  bucket?: string;
 }
 
 async function uploadTestFiles(
@@ -87,23 +89,30 @@ async function uploadTestFiles(
       typeof fieldSpecific.storagePath === 'string'
         ? fieldSpecific.storagePath
         : undefined) ?? storagePath;
-    // File / document fields with fieldSpecific.private go to the adapter's private store
+    // File / document fields with fieldSpecific.private go to a private bucket
     // (stored value `{ private: true, path }`), as the form uploads them; images are public.
     const isPrivate =
       !isImage &&
       !!fieldSpecific &&
       'private' in fieldSpecific &&
       fieldSpecific.private === true;
+    // Files go to the field's bucket (public or private), as the form uploads them
+    const bucket =
+      fieldSpecific &&
+      'bucket' in fieldSpecific &&
+      typeof fieldSpecific.bucket === 'string'
+        ? fieldSpecific.bucket
+        : undefined;
 
     const stepName: TestStep = isImage ? 'upload-image' : 'upload-file';
 
     const result = await runStep(stepName, async () => {
       const blob = isImage ? createTestImageBlob() : createTestFileBlob();
-      const ext = isImage ? 'png' : 'txt';
+      const ext = isImage ? 'webp' : 'txt';
       const filename = `dndev_test_${field.name}_${Date.now()}.${ext}`;
 
       console.log(
-        `  [${field.name}] uploading to ${isPrivate ? 'private store ' : ''}${fieldStoragePath ?? '(root)'}/${filename}`
+        `  [${field.name}] uploading to ${isPrivate ? 'private ' : ''}${fieldStoragePath ?? '(root)'}/${filename}`
       );
 
       const uploadOptions = {
@@ -116,8 +125,8 @@ async function uploadTestFiles(
       };
 
       if (isPrivate) {
-        const { path } = await storage.uploadPrivate(blob, uploadOptions);
-        uploads.push({ field: field.name, path, private: true });
+        const { path } = await storage.uploadPrivate(blob, { ...uploadOptions, bucket });
+        uploads.push({ field: field.name, path, private: true, bucket });
         console.log(`  [${field.name}] uploaded (private): path=${path}`);
         const asset = {
           private: true,
@@ -130,11 +139,12 @@ async function uploadTestFiles(
         return { path };
       }
 
-      const uploadResult = await storage.upload(blob, uploadOptions);
+      const uploadResult = await storage.upload(blob, { ...uploadOptions, bucket });
       uploads.push({
         field: field.name,
         path: uploadResult.path,
         private: false,
+        bucket,
       });
 
       console.log(
@@ -415,8 +425,8 @@ export async function testEntity(
         console.log(
           `  [delete-file] ${file.field}: ${file.private ? 'private ' : ''}${file.path}`
         );
-        if (file.private) await storage.deletePrivate(file.path, { signal });
-        else await storage.delete(file.path, { signal });
+        if (file.private) await storage.deletePrivate(file.path, { signal, bucket: file.bucket });
+        else await storage.delete(file.path, { signal, bucket: file.bucket });
         return file;
       });
       steps.push(fileResult);
