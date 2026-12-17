@@ -1,14 +1,15 @@
 // packages/testing/src/client/__tests__/testEntity.test.ts
 
 /**
- * @fileoverview testEntity update step: the role it writes as
- * @description Default role = `entity.access.update` (the most restrictive role
- * that can update), not `super`: the updated field is one that role may edit. An
- * explicit `role` picks its own fields; a role below `access.update` fails the step.
+ * @fileoverview testEntity update step: the caller it writes as
+ * @description Default caller = the first the `access.update` audience names, not
+ * `super`: the updated field is one that caller may edit. An explicit `caller` picks its
+ * own fields; a caller the audience does not admit fails the step.
  */
 
 import { describe, it, expect, vi } from 'vitest';
 
+import { guestCaller } from '@donotdev/core';
 import type { ICrudAdapter } from '@donotdev/core';
 
 import { testEntity } from '../testEntity';
@@ -29,25 +30,26 @@ function crud() {
 
 const run = (role?: 'guest' | 'user' | 'admin' | 'super') => {
   const { adapter, update } = crud();
-  const result = testEntity(note, { providers: { crud: adapter }, skip: ['get', 'list', 'listCard'], ...(role ? { role } : {}) });
+  const caller = role ? { ...guestCaller(), uid: 'u1', role } : undefined;
+  const result = testEntity(note, { providers: { crud: adapter }, skip: ['get', 'list', 'listCard'], ...(caller ? { caller } : {}) });
   return { result, update };
 };
 
-describe('testEntity — update role', () => {
-  it('defaults to access.update: never writes a super-only field', async () => {
+describe('testEntity — update caller', () => {
+  it('defaults to the access.update audience: never writes a super-only field', async () => {
     const { result, update } = run();
     const r = await result;
     expect(r.steps.find((s) => s.step === 'update')?.passed).toBe(true);
     expect(update).toHaveBeenCalledWith('super_notes', 'n1', { title: expect.any(String) });
   });
 
-  it('an explicit role picks the fields it may edit', async () => {
+  it('an explicit caller picks the fields it may edit', async () => {
     const { result, update } = run('super');
     await result;
     expect(update).toHaveBeenCalledWith('super_notes', 'n1', { superOnly: expect.any(String) });
   });
 
-  it('a role below access.update fails the update step', async () => {
+  it('a caller access.update does not admit fails the update step', async () => {
     const { result, update } = run('user');
     const step = (await result).steps.find((s) => s.step === 'update');
     expect(step).toMatchObject({ passed: false, error: expect.stringContaining("role 'user' cannot update Note") });

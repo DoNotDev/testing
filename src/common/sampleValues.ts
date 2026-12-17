@@ -29,7 +29,8 @@ export type SampleKind =
   | 'time'
   | 'timestamp'
   | 'json'
-  | 'ref';
+  | 'ref'
+  | 'vector';
 
 /** What the sampler reads of a field: its descriptor value and validation hints. */
 export interface SampleInput {

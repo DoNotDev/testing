@@ -8,6 +8,7 @@
  */
 
 import type {
+  Caller,
   ICrudAdapter,
   IStorageAdapter,
   ICallableProvider,
@@ -44,12 +45,13 @@ export interface TestEntityOptions {
    */
   cleanup?: boolean;
   /**
-   * Role the update step writes as: the updated field is one editable on edit for
-   * this role (`describeEntity(entity).fields[f].editableFor(role, 'edit')`).
-   * Default: `entity.access.update`, the most restrictive role that can update.
-   * A role below `entity.access.update` fails the update step.
+   * Who the update step writes as: the updated field is one editable on edit for this
+   * caller (`describeEntity(entity).fields[f].editableFor(caller, 'edit')`). Default: the
+   * first caller the entity's `access.update` audience names (its role, else a user; its
+   * tier). A caller the audience cannot admit fails the update step.
+   * @since 0.5.0
    */
-  role?: 'guest' | 'user' | 'admin' | 'super';
+  caller?: Caller;
   /** Skip specific steps */
   skip?: Array<'create' | 'get' | 'list' | 'listCard' | 'update' | 'delete'>;
   /** Storage path override for file/image uploads */

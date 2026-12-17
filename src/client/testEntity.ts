@@ -7,7 +7,16 @@
  * @author AMBROISE PARK Consulting
  */
 
-import { describeEntity, hasRoleAccess, type Entity, type EntityField } from '@donotdev/core';
+import {
+  audienceVerdict,
+  describeAudience,
+  describeEntity,
+  guestCaller,
+  USER_ROLES,
+  type Caller,
+  type Entity,
+  type EntityField,
+} from '@donotdev/core';
 
 import { createTestImageBlob, createTestFileBlob } from './testStorage';
 import {
@@ -182,6 +191,21 @@ async function uploadTestFiles(
   return { results, values, uploads };
 }
 
+/**
+ * The caller the update step writes as by default: the first rule of the entity's update
+ * audience (its role, else a user; its tier when it names one), signed in. A server-only
+ * audience (`[]`) has none: an admin, refused by the step.
+ */
+function updateCallerOf(entity: Entity): Caller {
+  const rule = describeEntity(entity).access.audience.update[0];
+  return {
+    ...guestCaller(),
+    uid: 'test-entity',
+    role: rule ? (rule.role ?? USER_ROLES.USER) : USER_ROLES.ADMIN,
+    ...(rule?.tier !== undefined && { tier: rule.tier }),
+  };
+}
+
 // ============================================================================
 // Public API
 // ============================================================================
@@ -189,9 +213,11 @@ async function uploadTestFiles(
 /**
  * Run a full CRUD integration test on an entity.
  *
- * The update step writes as `options.role` (default `entity.access.update`, the
- * most restrictive role that can update): it updates a text field that role may
- * edit, and fails when the role is below `entity.access.update`.
+ * The update step writes as `options.caller` (default: the first caller the entity's
+ * `access.update` audience names, e.g. a user for `'user'`, a pro-tier user for
+ * `{ tier: 'pro' }`): it updates a text field that caller may edit, and fails when the
+ * audience cannot admit the caller (owner and tenant rules: the server decides on the
+ * stored row).
  *
  * @example
  * ```ts
@@ -214,7 +240,7 @@ export async function testEntity(
     skip = [],
     storagePath,
     signal,
-    role = entity.access.update,
+    caller = updateCallerOf(entity),
   } = options;
   const { crud } = providers;
   const collection = entity.collection;
@@ -346,14 +372,15 @@ export async function testEntity(
 
   if (!skip.includes('update') && createdId) {
     const updateResult = await runStep('update', async () => {
-      if (!hasRoleAccess(role, entity.access.update)) {
+      const descriptor = describeEntity(entity);
+      const { access } = descriptor;
+      if (audienceVerdict(access.audience.update, caller, access) === 'no') {
         throw new Error(
-          `role '${role}' cannot update ${entity.name} (access.update: '${entity.access.update}')`
+          `role '${caller.role}' cannot update ${entity.name} (access.update: ${describeAudience(access.audience.update)})`
         );
       }
       // A text-kind field the user writes on edit (descriptor: write class
-      // `user`, editable on edit for `role`), with a fresh sample
-      const descriptor = describeEntity(entity);
+      // `user`, editable on edit for the caller), with a fresh sample
       const textEntry = Object.entries(entity.fields).find(([name]) => {
         const d = descriptor.fields[name];
         return (
@@ -361,7 +388,7 @@ export async function testEntity(
           name !== 'status' &&
           d.write === 'user' &&
           d.value.kind === 'text' &&
-          d.editableFor(role, 'edit')
+          d.editableFor(caller, 'edit')
         );
       });
       const updateData: Record<string, unknown> = {};
@@ -381,7 +408,7 @@ export async function testEntity(
 
       if (Object.keys(updateData).length === 0) {
         console.log(
-          `  [update] no text field editable by '${role}', skipping update data`
+          `  [update] no text field editable by '${caller.role}', skipping update data`
         );
         return { skipped: true };
       }
