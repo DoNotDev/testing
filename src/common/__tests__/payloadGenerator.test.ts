@@ -1,10 +1,9 @@
-// packages/testing/src/common/__tests__/payloadGenerator.test.ts
-
 /**
  * @fileoverview Payload generator reads the descriptor: write classes decide the
  * keys, value kinds + schemas decide the values, unknown / unsatisfiable fields throw.
  */
 
+import { payloadEntity as product, requiredReferenceEntity, sampleTypesEntity, unsatisfiablePatternEntity } from '@dndev/test-entities';
 import * as v from 'valibot';
 import { describe, it, expect } from 'vitest';
 
@@ -12,7 +11,6 @@ import { createSchemas, DEFAULT_STATUS_VALUE } from '@donotdev/core';
 
 import { generatePayload, getFileFields } from '../payloadGenerator';
 import { sampleValue } from '../sampleValues';
-import { payloadEntity as product, requiredReferenceEntity, sampleTypesEntity, unsatisfiablePatternEntity } from '@dndev/test-entities';
 
 
 describe('generatePayload (descriptor)', () => {
@@ -46,8 +44,6 @@ describe('generatePayload (descriptor)', () => {
 
 describe('sampleValue per kind', () => {
   it('produces a value accepted by every built-in type with no constraints', () => {
-    // sampleTypesEntity: one optional guest field per built-in type with a sample (not
-    // reference, submit, reset).
     const payload = generatePayload(sampleTypesEntity);
     const { create } = createSchemas(sampleTypesEntity);
     const entries = (create as unknown as { entries: Record<string, v.GenericSchema> }).entries;

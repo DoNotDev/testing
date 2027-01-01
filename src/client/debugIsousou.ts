@@ -1,5 +1,3 @@
-// packages/testing/src/client/debugIsousou.ts
-
 /**
  * @fileoverview Debug script for isousou apartment upload + CRUD
  *
@@ -14,6 +12,7 @@
  */
 
 import { getProvider } from '@donotdev/core';
+import type { Entity } from '@donotdev/core';
 
 import { testEntity } from './testEntity';
 import { testImagePipeline } from './testImagePipeline';
@@ -21,9 +20,6 @@ import { testImageUpload } from './testImageUpload';
 import { testStorage } from './testStorage';
 import type { ImagePipelineFns, CrudPipelineFns } from '../common/types';
 
-// ============================================================================
-// Options
-// ============================================================================
 
 export interface DebugIsousouOptions {
   /** Pipeline functions for browser-side image upload test (processImage, uploadImage, deleteImage) */
@@ -42,17 +38,13 @@ export interface DebugIsousouOptions {
   skipCrud?: boolean;
 }
 
-// ============================================================================
-// Public API
-// ============================================================================
 
 /**
  * Debug isousou: test storage adapter, image pipeline, and apartment entity CRUD.
  * Each layer isolated so you know exactly where it breaks.
  */
 export async function debugIsousou(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- why: exported signature; narrowing it is a breaking change for importers (deferred to a major, any-audit 2026-11-11)
-  apartmentEntity: any,
+  apartmentEntity: Entity,
   options: DebugIsousouOptions = {}
 ): Promise<void> {
   const {
@@ -66,9 +58,11 @@ export async function debugIsousou(
   } = options;
 
   const storage = getProvider('storage');
-  // Bucket of the apartment pictures (fieldSpecific.bucket), where the form uploads them
-  const bucket: string | undefined =
-    apartmentEntity?.fields?.pictures?.options?.fieldSpecific?.bucket;
+  const upload = apartmentEntity.fields.pictures?.options?.fieldSpecific;
+  const bucket =
+    upload && 'bucket' in upload && typeof upload.bucket === 'string'
+      ? upload.bucket
+      : undefined;
   const crud = getProvider('crud');
   const callable = getProvider('callable');
 
@@ -82,7 +76,6 @@ export async function debugIsousou(
     district_code: 1,
   };
 
-  // ── STEP 1: Storage adapter ───────────────────────────────────────────
 
   if (!skipStorage) {
     console.log(
@@ -115,7 +108,6 @@ export async function debugIsousou(
     console.log('\n=== STEP 1: Storage adapter — SKIPPED ===');
   }
 
-  // ── STEP 2a: CRUD pipeline (pure data) ────────────────────────────────
 
   if (!skipPipeline) {
     console.log(
@@ -133,18 +125,15 @@ export async function debugIsousou(
       fns: crudFns,
     });
 
-    // ── STEP 2b: Browser image upload ───────────────────────────────────
 
     if (pipeline) {
       console.log(
         '\n=== STEP 2b: Browser image upload (processImage → uploadImage → verify) ==='
       );
 
-      // Generated test image
       console.log('\n--- Generated 100x100 test image ---');
       await testImageUpload({ fns: pipeline, bucket });
 
-      // Real files if provided
       if (files && files.length > 0) {
         for (const file of files) {
           console.log(`\n--- Real file: ${file.name} (${file.size}B) ---`);
@@ -163,7 +152,6 @@ export async function debugIsousou(
     console.log('\n=== STEP 2: Pipeline tests — SKIPPED ===');
   }
 
-  // ── STEP 3: Entity CRUD ───────────────────────────────────────────────
 
   if (!skipCrud && apartmentEntity) {
     console.log('\n=== STEP 3: Apartment entity CRUD (real backend) ===');

@@ -1,5 +1,3 @@
-// packages/testing/src/index.ts
-
 /**
  * @donotdev/testing — Entity CRUD and storage integration testing
  *
@@ -33,7 +31,6 @@
  * @packageDocumentation
  */
 
-// Client-side exports (browser + test runner)
 export { testEntity } from './client/testEntity';
 export {
   testStorage,
@@ -45,7 +42,6 @@ export { testImageUpload, createTestImageFile } from './client/testImageUpload';
 export { debugIsousou } from './client/debugIsousou';
 export { debugC4all } from './client/debugC4all';
 
-// Utilities
 export {
   generatePayload,
   getFileFields,
@@ -59,7 +55,6 @@ export {
   reportImageUpload,
 } from './common/reporter';
 
-// Types
 export type {
   TestProviders,
   TestEntityOptions,

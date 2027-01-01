@@ -1,5 +1,3 @@
-// packages/testing/src/common/payloadGenerator.ts
-
 /**
  * @fileoverview Generate test payloads from the entity descriptor
  * @description Write classes and value kinds come from `describeEntity`; values are
@@ -15,10 +13,6 @@ import { describeEntity } from '@donotdev/core';
 import type { AnyEntity, EntityField, FieldDescriptor } from '@donotdev/core';
 
 import { sampleValue } from './sampleValues';
-
-// ============================================================================
-// Helpers
-// ============================================================================
 
 /**
  * True when the create payload carries the field: every write class but `never`
@@ -44,16 +38,17 @@ export function isFileField(field: EntityField): boolean {
   ].includes(field.type);
 }
 
+/** Whether a field stores pictures (`{ fullUrl, thumbUrl }`), not files. */
+export function isImageField(field: EntityField): boolean {
+  return ['image', 'images', 'avatar'].includes(field.type);
+}
+
 /**
  * Returns true if the field is a multi-file field
  */
 export function isMultiFileField(field: EntityField): boolean {
   return ['images', 'files', 'documents'].includes(field.type);
 }
-
-// ============================================================================
-// Public API
-// ============================================================================
 
 /**
  * Generate a test create payload for an entity, from its descriptor
@@ -84,7 +79,6 @@ export function generatePayload(
     const described = descriptor.fields[key];
     if (!described || !isWritten(key, described)) continue;
 
-    // Skip file fields — they're tested separately via storage
     if (isFileField(field)) continue;
 
     if (overrides && key in overrides) {
@@ -92,7 +86,6 @@ export function generatePayload(
       continue;
     }
 
-    // A reference needs a real row id: required → the caller passes it
     if (described.value.kind === 'ref') {
       if (described.required === 'always') {
         throw new Error(
@@ -114,7 +107,6 @@ export function generatePayload(
     );
   }
 
-  // Merge remaining overrides (may include fields not in entity — e.g. scope fields)
   if (overrides) {
     for (const [key, value] of Object.entries(overrides)) {
       if (!(key in payload)) {

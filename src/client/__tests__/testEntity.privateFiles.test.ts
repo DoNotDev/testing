@@ -1,5 +1,3 @@
-// packages/testing/src/client/__tests__/testEntity.privateFiles.test.ts
-
 /**
  * @fileoverview testEntity uploads: a file field with `fieldSpecific.private` goes to the
  * adapter's private store and is written as `{ private: true, path }` (as the form does),
@@ -70,7 +68,6 @@ describe('testEntity — private file fields', () => {
     expect(String(payload.proof?.path)).toMatch(/^stock\//);
     expect(payload.proof).not.toHaveProperty('url');
     expect(String(payload.manual?.url)).toMatch(/^https:\/\/cdn\/docs\//);
-    // delete skipped: the record keeps its files
     expect(storage.delete).not.toHaveBeenCalled();
     expect(storage.deletePrivate).not.toHaveBeenCalled();
   });

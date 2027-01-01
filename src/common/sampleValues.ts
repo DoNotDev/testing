@@ -1,5 +1,3 @@
-// packages/testing/src/common/sampleValues.ts
-
 /**
  * @fileoverview Sample values per value kind
  * @description Generates a sample value for an entity field from its descriptor

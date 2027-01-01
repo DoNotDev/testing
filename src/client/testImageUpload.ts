@@ -1,5 +1,3 @@
-// packages/testing/src/client/testImageUpload.ts
-
 /**
  * @fileoverview Browser-side image upload pipeline test — processImage → uploadImage → verify → cleanup
  *
@@ -12,18 +10,14 @@
  */
 
 import { reportImageUpload } from '../common/reporter';
+import { runStep } from '../common/runStep';
 import type {
   TestImageUploadOptions,
   TestImageUploadResult,
   TestStepResult,
-  TestStep,
   PipelinePicture,
   ProcessedImageResult,
 } from '../common/types';
-
-// ============================================================================
-// Test image generation
-// ============================================================================
 
 /**
  * Create a 100x100 red PNG test image as a File object, with a white diagonal line.
@@ -37,11 +31,9 @@ export function createTestImageFile(name = 'dndev_test.png'): File {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Failed to get canvas 2d context');
 
-  // Red background
   ctx.fillStyle = '#CC2200';
   ctx.fillRect(0, 0, 100, 100);
 
-  // White diagonal line
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -59,38 +51,6 @@ export function createTestImageFile(name = 'dndev_test.png'): File {
 
   return new File([bytes], name, { type: 'image/png' });
 }
-
-// ============================================================================
-// Step runner
-// ============================================================================
-
-async function runStep(
-  step: TestStep,
-  fn: () => Promise<unknown>
-): Promise<TestStepResult> {
-  const start = performance.now();
-  try {
-    const data = await fn();
-    return {
-      step,
-      passed: true,
-      duration: Math.round(performance.now() - start),
-      data,
-    };
-  } catch (err) {
-    return {
-      step,
-      passed: false,
-      duration: Math.round(performance.now() - start),
-      error: err instanceof Error ? err.message : String(err),
-      errorDetail: err,
-    };
-  }
-}
-
-// ============================================================================
-// Public API
-// ============================================================================
 
 /**
  * Test the browser image upload pipeline: processImage → uploadImage → verify URLs → cleanup.
@@ -135,7 +95,6 @@ export async function testImageUpload(
   let picture: PipelinePicture | undefined;
   let processed: TestImageUploadResult['processed'] | undefined;
 
-  // Working blobs — set after process-image (or fallback)
   let fullBlob: Blob;
   let thumbBlob: Blob;
 
@@ -146,8 +105,6 @@ export async function testImageUpload(
   console.log(`  storagePath:  ${storagePath ?? '(root)'}`);
   console.log(`  verifyUrls:   ${verifyUrls}`);
   console.log(`  cleanup:      ${cleanup}`);
-
-  // ── Step 1: Process image ─────────────────────────────────────────────────
 
   if (fns.processImage) {
     const processResult = await runStep('process-image', async () => {
@@ -201,15 +158,12 @@ export async function testImageUpload(
       return buildResult(steps, picture, processed, totalStart);
     }
   } else {
-    // Fallback: use raw file as both blobs
     console.log(
       '\n  [process-image] SKIPPED (fns.processImage not provided) — using raw file as blobs'
     );
     fullBlob = file;
     thumbBlob = file;
   }
-
-  // ── Step 2: Upload ────────────────────────────────────────────────────────
 
   const uploadResult = await runStep('upload-pipeline', async () => {
     console.log(`\n  [upload-pipeline] IN:`);
@@ -247,8 +201,6 @@ export async function testImageUpload(
     return buildResult(steps, picture, processed, totalStart);
   }
 
-  // ── Step 3: Verify full URL ───────────────────────────────────────────────
-
   if (verifyUrls && picture) {
     const verifyFullResult = await runStep('verify-full-url', async () => {
       console.log(`\n  [verify-full-url] HEAD ${picture!.fullUrl}`);
@@ -271,8 +223,6 @@ export async function testImageUpload(
       };
     });
     steps.push(verifyFullResult);
-
-    // ── Step 4: Verify thumb URL ──────────────────────────────────────────
 
     const verifyThumbResult = await runStep('verify-thumb-url', async () => {
       console.log(`\n  [verify-thumb-url] HEAD ${picture!.thumbUrl}`);
@@ -297,8 +247,6 @@ export async function testImageUpload(
     steps.push(verifyThumbResult);
   }
 
-  // ── Step 5: Cleanup ───────────────────────────────────────────────────────
-
   if (cleanup && fns.deleteImage && picture) {
     const cleanupResult = await runStep('cleanup-image', async () => {
       console.log(`\n  [cleanup-image] Deleting:`);
@@ -315,14 +263,8 @@ export async function testImageUpload(
     console.log('\n  [cleanup-image] SKIPPED (fns.deleteImage not provided)');
   }
 
-  const result = buildResult(steps, picture, processed, totalStart);
-  reportImageUpload(result);
-  return result;
+  return buildResult(steps, picture, processed, totalStart);
 }
-
-// ============================================================================
-// Helpers
-// ============================================================================
 
 function buildResult(
   steps: TestStepResult[],
@@ -330,11 +272,14 @@ function buildResult(
   processed: TestImageUploadResult['processed'] | undefined,
   totalStart: number
 ): TestImageUploadResult {
-  return {
+  const result: TestImageUploadResult = {
     passed: steps.every((s) => s.passed),
     steps,
     picture,
     processed,
     duration: Math.round(performance.now() - totalStart),
   };
+
+  reportImageUpload(result);
+  return result;
 }

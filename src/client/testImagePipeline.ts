@@ -1,5 +1,3 @@
-// packages/testing/src/client/testImagePipeline.ts
-
 /**
  * @fileoverview Deterministic CRUD pipeline test - pure data, no browser APIs.
  *
@@ -12,47 +10,19 @@
  * @author AMBROISE PARK Consulting
  */
 
-import { generatePayload, getFileFields } from '../common/payloadGenerator';
+import {
+  generatePayload,
+  getFileFields,
+  isImageField,
+} from '../common/payloadGenerator';
 import { reportImagePipeline } from '../common/reporter';
+import { runStep } from '../common/runStep';
 import type {
   TestImagePipelineOptions,
   TestImagePipelineResult,
   TestStepResult,
-  TestStep,
   PipelinePicture,
 } from '../common/types';
-
-// ============================================================================
-// Step runner
-// ============================================================================
-
-async function runStep(
-  step: TestStep,
-  fn: () => Promise<unknown>
-): Promise<TestStepResult> {
-  const start = performance.now();
-  try {
-    const data = await fn();
-    return {
-      step,
-      passed: true,
-      duration: Math.round(performance.now() - start),
-      data,
-    };
-  } catch (err) {
-    return {
-      step,
-      passed: false,
-      duration: Math.round(performance.now() - start),
-      error: err instanceof Error ? err.message : String(err),
-      errorDetail: err,
-    };
-  }
-}
-
-// ============================================================================
-// Public API
-// ============================================================================
 
 /**
  * Test the CRUD pipeline as pure data: form object in → framework processing → adapter payload out.
@@ -99,8 +69,6 @@ export async function testImagePipeline(
     `  Pipeline fns: validate=${!!fns?.validate}, metadata=${!!fns?.createMetadata}`
   );
 
-  // ── Step 1: Generate payload ──────────────────────────────────────────
-
   const genResult = await runStep('generate-payload', async () => {
     const generated = generatePayload(entity, input);
 
@@ -108,14 +76,12 @@ export async function testImagePipeline(
       `\n  [generate-payload] OUT (${Object.keys(generated).length} fields):`
     );
 
-    // Show each field with its value type and preview
     for (const [key, value] of Object.entries(generated)) {
       const preview = formatValue(value);
       const fromOverride = key in input ? ' (override)' : '';
       console.log(`    ${key}: ${preview}${fromOverride}`);
     }
 
-    // Show file fields separately
     const fileFields = getFileFields(entity);
     if (fileFields.length > 0) {
       console.log(`\n  [generate-payload] File fields (${fileFields.length}):`);
@@ -135,8 +101,6 @@ export async function testImagePipeline(
 
   finalPayload = genResult.data as Record<string, unknown>;
 
-  // ── Step 2: Validate (if validate fn provided) ────────────────────────
-
   if (fns?.validate) {
     const validateResult = await runStep('upload-pipeline', async () => {
       console.log(
@@ -147,7 +111,6 @@ export async function testImagePipeline(
 
       console.log(`  [validate] OUT: ${validated ? 'PASS' : 'FAIL'}`);
       if (typeof validated === 'object' && validated !== null) {
-        // If validate returns transformed data, use it
         finalPayload = validated as Record<string, unknown>;
         console.log(
           `  [validate] Transformed payload (${Object.keys(finalPayload).length} fields)`
@@ -163,12 +126,8 @@ export async function testImagePipeline(
     }
   }
 
-  // ── Step 3: Check image URLs are real ─────────────────────────────────
-
   const fileFields = getFileFields(entity);
-  const imageFields = fileFields.filter((f) =>
-    ['image', 'images', 'avatar'].includes(f.type)
-  );
+  const imageFields = fileFields.filter((f) => isImageField(f));
 
   if (imageFields.length > 0) {
     const verifyFullResult = await runStep('verify-full-url', async () => {
@@ -244,8 +203,6 @@ export async function testImagePipeline(
     steps.push(verifyThumbResult);
   }
 
-  // ── Step 4: Add metadata (if createMetadata fn provided) ──────────────
-
   if (fns?.createMetadata) {
     const metadataResult = await runStep('cleanup-image', async () => {
       console.log(
@@ -269,8 +226,6 @@ export async function testImagePipeline(
     steps.push(metadataResult);
   }
 
-  // ── Final: Show complete payload ──────────────────────────────────────
-
   console.log(`\n  === FINAL PAYLOAD (what adapter.add() receives) ===`);
   console.log(`  Fields: ${Object.keys(finalPayload!).length}`);
   for (const [key, value] of Object.entries(finalPayload!)) {
@@ -279,14 +234,8 @@ export async function testImagePipeline(
   console.log(`  === RAW JSON ===`);
   console.log(JSON.stringify(finalPayload, null, 2));
 
-  const result = buildResult(steps, finalPayload, totalStart);
-  reportImagePipeline(result);
-  return result;
+  return buildResult(steps, finalPayload, totalStart);
 }
-
-// ============================================================================
-// Helpers
-// ============================================================================
 
 function formatValue(value: unknown): string {
   if (value === null) return 'null';
@@ -309,10 +258,13 @@ function buildResult(
   payload: Record<string, unknown> | undefined,
   totalStart: number
 ): TestImagePipelineResult {
-  return {
+  const result: TestImagePipelineResult = {
     passed: steps.every((s) => s.passed),
     steps,
     payload,
     duration: Math.round(performance.now() - totalStart),
   };
+
+  reportImagePipeline(result);
+  return result;
 }

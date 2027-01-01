@@ -1,5 +1,3 @@
-// packages/testing/src/client/testStorage.ts
-
 /**
  * @fileoverview Standalone storage adapter test — upload, getUrl, delete
  * @version 0.1.0
@@ -8,15 +6,12 @@
  */
 
 import { reportStorage } from '../common/reporter';
+import { runStep } from '../common/runStep';
 import type {
   TestStorageOptions,
   TestStorageResult,
   TestStepResult,
 } from '../common/types';
-
-// ============================================================================
-// Test blob generation
-// ============================================================================
 
 /**
  * Generate a minimal valid WebP blob (1x1, lossless) for testing image uploads: image
@@ -40,38 +35,6 @@ export function createTestFileBlob(): Blob {
   });
 }
 
-// ============================================================================
-// Step runner
-// ============================================================================
-
-async function runStep(
-  step: TestStepResult['step'],
-  fn: () => Promise<unknown>
-): Promise<TestStepResult> {
-  const start = performance.now();
-  try {
-    const data = await fn();
-    return {
-      step,
-      passed: true,
-      duration: Math.round(performance.now() - start),
-      data,
-    };
-  } catch (err) {
-    return {
-      step,
-      passed: false,
-      duration: Math.round(performance.now() - start),
-      error: err instanceof Error ? err.message : String(err),
-      errorDetail: err,
-    };
-  }
-}
-
-// ============================================================================
-// Public API
-// ============================================================================
-
 /**
  * Test a storage adapter: upload → getUrl → delete
  *
@@ -94,7 +57,6 @@ export async function testStorage(
   const steps: TestStepResult[] = [];
   let uploadedPath: string | undefined;
 
-  // Step 1: Upload
   const uploadResult = await runStep('storage-upload', async () => {
     const blob = createTestImageBlob();
     const result = await storage.upload(blob, {
@@ -108,7 +70,6 @@ export async function testStorage(
   });
   steps.push(uploadResult);
 
-  // Step 2: Get URL (only if upload succeeded)
   if (uploadResult.passed && uploadedPath) {
     const getUrlResult = await runStep('storage-get-url', async () => {
       return storage.getUrl(uploadedPath!, { bucket });
@@ -116,7 +77,6 @@ export async function testStorage(
     steps.push(getUrlResult);
   }
 
-  // Step 3: Delete (cleanup, only if upload succeeded)
   if (uploadResult.passed && uploadedPath) {
     const deleteResult = await runStep('storage-delete', async () => {
       await storage.delete(uploadedPath!, { bucket });

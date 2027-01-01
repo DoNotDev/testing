@@ -1,24 +1,22 @@
-// packages/testing/src/client/debugC4all.ts
-
 /**
  * @fileoverview Debug script for c4all car CRUD (FunctionsAdapter + Firebase)
  *
  * Run in browser console after importing providers:
  * ```ts
- * import { debugC4all } from '@donotdev/testing/debug';
+ * import { debugC4all } from '@donotdev/testing';
  * await debugC4all(carEntity);
  * ```
  */
 
 import { getProvider, hasProvider } from '@donotdev/core';
+import type { Entity } from '@donotdev/core';
 
 import { testEntity } from './testEntity';
 
 /**
  * Debug c4all: test car entity CRUD via FunctionsAdapter
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- why: exported signature; narrowing it is a breaking change for importers (deferred to a major, any-audit 2026-11-11)
-export async function debugC4all(carEntity: any): Promise<void> {
+export async function debugC4all(carEntity: Entity): Promise<void> {
   const crud = getProvider('crud');
   const callable = getProvider('callable');
 
@@ -51,7 +49,6 @@ export async function debugC4all(carEntity: any): Promise<void> {
         vatIncluded: true,
         discountPercent: 0,
       },
-      // images: handled by testEntity via storage upload
     },
   });
 }

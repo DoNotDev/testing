@@ -1,5 +1,3 @@
-// packages/testing/src/common/types.ts
-
 /**
  * @fileoverview Types for @donotdev/testing
  * @version 0.1.0
@@ -14,10 +12,6 @@ import type {
   ICallableProvider,
 } from '@donotdev/core';
 
-// ============================================================================
-// Provider Options
-// ============================================================================
-
 /** Providers needed to run entity tests */
 export interface TestProviders {
   /** CRUD adapter (required) */
@@ -27,10 +21,6 @@ export interface TestProviders {
   /** Callable provider (required for FunctionsAdapter) */
   callable?: ICallableProvider;
 }
-
-// ============================================================================
-// Test Configuration
-// ============================================================================
 
 /** Options for testEntity() */
 export interface TestEntityOptions {
@@ -72,10 +62,6 @@ export interface TestStorageOptions {
   signal?: AbortSignal;
 }
 
-// ============================================================================
-// Test Results
-// ============================================================================
-
 export type TestStep =
   | 'generate-payload'
   | 'upload-image'
@@ -91,7 +77,6 @@ export type TestStep =
   | 'storage-upload'
   | 'storage-get-url'
   | 'storage-delete'
-  // Image pipeline steps (testImagePipeline)
   | 'process-image'
   | 'upload-pipeline'
   | 'verify-full-url'
@@ -139,10 +124,6 @@ export interface TestStorageResult {
   duration: number;
 }
 
-// ============================================================================
-// CRUD Pipeline Testing (pure data, no browser APIs)
-// ============================================================================
-
 /** Picture shape (matches @donotdev/core Picture) */
 export interface PipelinePicture {
   fullUrl: string;
@@ -180,10 +161,6 @@ export interface TestImagePipelineResult {
   /** Total duration in ms */
   duration: number;
 }
-
-// ============================================================================
-// Browser Image Upload Testing (real pipeline: processImage → uploadImage)
-// ============================================================================
 
 /** Processed image output shape (matches @donotdev/crud processImage return) */
 export interface ProcessedImageResult {

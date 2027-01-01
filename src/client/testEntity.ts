@@ -1,5 +1,3 @@
-// packages/testing/src/client/testEntity.ts
-
 /**
  * @fileoverview Full CRUD flow test for an entity: create → get → list → listCard → update → delete
  * @version 0.1.0
@@ -22,9 +20,11 @@ import { createTestImageBlob, createTestFileBlob } from './testStorage';
 import {
   generatePayload,
   getFileFields,
+  isImageField,
   isMultiFileField,
 } from '../common/payloadGenerator';
 import { reportEntity } from '../common/reporter';
+import { runStep } from '../common/runStep';
 import { sampleValue } from '../common/sampleValues';
 import type {
   TestEntityOptions,
@@ -32,38 +32,6 @@ import type {
   TestStepResult,
   TestStep,
 } from '../common/types';
-
-// ============================================================================
-// Step runner
-// ============================================================================
-
-async function runStep(
-  step: TestStep,
-  fn: () => Promise<unknown>
-): Promise<TestStepResult> {
-  const start = performance.now();
-  try {
-    const data = await fn();
-    return {
-      step,
-      passed: true,
-      duration: Math.round(performance.now() - start),
-      data,
-    };
-  } catch (err) {
-    return {
-      step,
-      passed: false,
-      duration: Math.round(performance.now() - start),
-      error: err instanceof Error ? err.message : String(err),
-      errorDetail: err,
-    };
-  }
-}
-
-// ============================================================================
-// File upload testing
-// ============================================================================
 
 /** A file uploaded by testEntity, deleted at cleanup from the store it went to */
 interface UploadedTestFile {
@@ -89,7 +57,7 @@ async function uploadTestFiles(
   const uploads: UploadedTestFile[] = [];
 
   for (const field of fileFields) {
-    const isImage = ['image', 'images', 'avatar'].includes(field.type);
+    const isImage = isImageField(field);
     const isMulti = isMultiFileField(field);
     const fieldSpecific = field.options?.fieldSpecific;
     const fieldStoragePath =
@@ -98,14 +66,11 @@ async function uploadTestFiles(
       typeof fieldSpecific.storagePath === 'string'
         ? fieldSpecific.storagePath
         : undefined) ?? storagePath;
-    // File / document fields with fieldSpecific.private go to a private bucket
-    // (stored value `{ private: true, path }`), as the form uploads them; images are public.
     const isPrivate =
       !isImage &&
       !!fieldSpecific &&
       'private' in fieldSpecific &&
       fieldSpecific.private === true;
-    // Files go to the field's bucket (public or private), as the form uploads them
     const bucket =
       fieldSpecific &&
       'bucket' in fieldSpecific &&
@@ -134,7 +99,10 @@ async function uploadTestFiles(
       };
 
       if (isPrivate) {
-        const { path } = await storage.uploadPrivate(blob, { ...uploadOptions, bucket });
+        const { path } = await storage.uploadPrivate(blob, {
+          ...uploadOptions,
+          bucket,
+        });
         uploads.push({ field: field.name, path, private: true, bucket });
         console.log(`  [${field.name}] uploaded (private): path=${path}`);
         const asset = {
@@ -148,7 +116,10 @@ async function uploadTestFiles(
         return { path };
       }
 
-      const uploadResult = await storage.upload(blob, { ...uploadOptions, bucket });
+      const uploadResult = await storage.upload(blob, {
+        ...uploadOptions,
+        bucket,
+      });
       uploads.push({
         field: field.name,
         path: uploadResult.path,
@@ -160,7 +131,6 @@ async function uploadTestFiles(
         `  [${field.name}] uploaded: url=${uploadResult.url}, path=${uploadResult.path}`
       );
 
-      // Image fields expect Picture shape, file fields expect FileAsset shape
       if (isImage) {
         const picture = {
           fullUrl: uploadResult.url,
@@ -180,9 +150,8 @@ async function uploadTestFiles(
       return uploadResult;
     });
 
-    results.push({ ...result, step: `${stepName}` as TestStep });
+    results.push({ ...result, step: stepName });
 
-    // If upload failed, still add empty value to prevent create from failing on missing required field
     if (!result.passed) {
       values[field.name] = isMulti ? [] : null;
     }
@@ -205,10 +174,6 @@ function updateCallerOf(entity: Entity): Caller {
     ...(rule?.tier !== undefined && { tier: rule.tier }),
   };
 }
-
-// ============================================================================
-// Public API
-// ============================================================================
 
 /**
  * Run a full CRUD integration test on an entity.
@@ -248,8 +213,6 @@ export async function testEntity(
   const steps: TestStepResult[] = [];
   let createdId: string | undefined;
 
-  // ── Step 0: Generate payload ──────────────────────────────────────────
-
   const genResult = await runStep('generate-payload', async () => {
     return generatePayload(entity, overrides);
   });
@@ -268,8 +231,6 @@ export async function testEntity(
 
   let payload = genResult.data as Record<string, unknown>;
 
-  // ── Step 0b: Upload test files (if storage provided + entity has file fields) ──
-
   const fileFields = getFileFields(entity);
   let uploads: UploadedTestFile[] = [];
   if (fileFields.length > 0 && providers.storage) {
@@ -277,7 +238,12 @@ export async function testEntity(
       results: uploadResults,
       values: fileValues,
       uploads: uploaded,
-    } = await uploadTestFiles(fileFields, providers.storage, storagePath, signal);
+    } = await uploadTestFiles(
+      fileFields,
+      providers.storage,
+      storagePath,
+      signal
+    );
     steps.push(...uploadResults);
     payload = { ...payload, ...fileValues };
     uploads = uploaded;
@@ -286,8 +252,6 @@ export async function testEntity(
       `  [warn] Entity has ${fileFields.length} file field(s) but no storage provider — skipping uploads`
     );
   }
-
-  // ── Step 1: Create ────────────────────────────────────────────────────
 
   if (!skip.includes('create')) {
     const createResult = await runStep('create', async () => {
@@ -313,8 +277,6 @@ export async function testEntity(
     }
   }
 
-  // ── Step 2: Get ───────────────────────────────────────────────────────
-
   if (!skip.includes('get') && createdId) {
     const getResult = await runStep('get', async () => {
       const doc = await crud.get(collection, createdId!);
@@ -326,8 +288,6 @@ export async function testEntity(
     });
     steps.push(getResult);
   }
-
-  // ── Step 3: List (query) ──────────────────────────────────────────────
 
   if (!skip.includes('list')) {
     const listResult = await runStep('list', async () => {
@@ -350,8 +310,6 @@ export async function testEntity(
     steps.push(listResult);
   }
 
-  // ── Step 4: ListCard (query with listCard schema type) ────────────────
-
   if (!skip.includes('listCard')) {
     const listCardResult = await runStep('listCard', async () => {
       const result = await crud.query(
@@ -368,8 +326,6 @@ export async function testEntity(
     steps.push(listCardResult);
   }
 
-  // ── Step 5: Update ────────────────────────────────────────────────────
-
   if (!skip.includes('update') && createdId) {
     const updateResult = await runStep('update', async () => {
       const descriptor = describeEntity(entity);
@@ -379,8 +335,6 @@ export async function testEntity(
           `role '${caller.role}' cannot update ${entity.name} (access.update: ${describeAudience(access.audience.update)})`
         );
       }
-      // A text-kind field the user writes on edit (descriptor: write class
-      // `user`, editable on edit for the caller), with a fresh sample
       const textEntry = Object.entries(entity.fields).find(([name]) => {
         const d = descriptor.fields[name];
         return (
@@ -422,8 +376,6 @@ export async function testEntity(
     steps.push(updateResult);
   }
 
-  // ── Step 6: Delete ────────────────────────────────────────────────────
-
   let recordGone = !createdId;
   if (!skip.includes('delete') && createdId && cleanup) {
     const deleteResult = await runStep('delete', async () => {
@@ -433,11 +385,6 @@ export async function testEntity(
     steps.push(deleteResult);
     recordGone = deleteResult.passed;
   }
-
-  // ── Step 7: Delete the uploaded files ─────────────────────────────────
-  // With their record (or when no record was created): public via delete, private via
-  // deletePrivate. Each delete is a step: a failure fails the run. Kept when the record is
-  // kept (skip 'delete', cleanup false) or its delete failed: the record still points at them.
 
   if (
     !skip.includes('delete') &&
@@ -452,7 +399,11 @@ export async function testEntity(
         console.log(
           `  [delete-file] ${file.field}: ${file.private ? 'private ' : ''}${file.path}`
         );
-        if (file.private) await storage.deletePrivate(file.path, { signal, bucket: file.bucket });
+        if (file.private)
+          await storage.deletePrivate(file.path, {
+            signal,
+            bucket: file.bucket,
+          });
         else await storage.delete(file.path, { signal, bucket: file.bucket });
         return file;
       });
@@ -462,10 +413,6 @@ export async function testEntity(
 
   return buildResult(entity, collection, steps, createdId, payload, totalStart);
 }
-
-// ============================================================================
-// Helpers
-// ============================================================================
 
 function buildResult(
   entity: Entity,

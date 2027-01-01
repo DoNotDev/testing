@@ -1,5 +1,3 @@
-// packages/testing/src/client/__tests__/testEntity.test.ts
-
 /**
  * @fileoverview testEntity update step: the caller it writes as
  * @description Default caller = the first the `access.update` audience names, not
@@ -7,13 +5,13 @@
  * own fields; a caller the audience does not admit fails the step.
  */
 
+import { superOnlyFieldEntity as note } from '@dndev/test-entities';
 import { describe, it, expect, vi } from 'vitest';
 
 import { guestCaller } from '@donotdev/core';
 import type { ICrudAdapter } from '@donotdev/core';
 
 import { testEntity } from '../testEntity';
-import { superOnlyFieldEntity as note } from '@dndev/test-entities';
 
 
 function crud() {

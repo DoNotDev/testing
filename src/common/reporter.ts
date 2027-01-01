@@ -1,5 +1,3 @@
-// packages/testing/src/common/reporter.ts
-
 /**
  * @fileoverview Test result reporter — console output for browser + vitest
  * @version 0.1.0
@@ -14,10 +12,6 @@ import type {
   TestImagePipelineResult,
   TestImageUploadResult,
 } from './types';
-
-// ============================================================================
-// Formatting
-// ============================================================================
 
 function badge(passed: boolean): string {
   return passed ? '\x1b[32mPASS\x1b[0m' : '\x1b[31mFAIL\x1b[0m';
@@ -34,9 +28,19 @@ function formatStep(step: TestStepResult): string {
   return `${icon} ${step.step} (${dur})${err}`;
 }
 
-// ============================================================================
-// Public API
-// ============================================================================
+function printSteps(steps: readonly TestStepResult[]): void {
+  for (const step of steps) console.log(formatStep(step));
+}
+
+function printErrors(steps: readonly TestStepResult[]): void {
+  for (const step of steps) {
+    if (!step.passed && step.errorDetail) {
+      console.log(`\n  [${step.step}] Error detail:`);
+      console.error(step.errorDetail);
+    }
+  }
+  console.log('');
+}
 
 /**
  * Print entity test results to console (works in browser + Node)
@@ -49,11 +53,8 @@ export function reportEntity(result: TestEntityResult): void {
     console.log(`  id: ${result.createdId}`);
   }
 
-  for (const step of result.steps) {
-    console.log(formatStep(step));
-  }
+  printSteps(result.steps);
 
-  // Show payload for debugging failed creates
   if (!result.passed && result.payload) {
     const failedCreate = result.steps.find(
       (s) => s.step === 'create' && !s.passed
@@ -64,15 +65,7 @@ export function reportEntity(result: TestEntityResult): void {
     }
   }
 
-  // Show detailed errors
-  for (const step of result.steps) {
-    if (!step.passed && step.errorDetail) {
-      console.log(`\n  [${step.step}] Error detail:`);
-      console.error(step.errorDetail);
-    }
-  }
-
-  console.log('');
+  printErrors(result.steps);
 }
 
 /**
@@ -82,18 +75,9 @@ export function reportStorage(result: TestStorageResult): void {
   const header = `[${badge(result.passed)}] Storage test — ${formatDuration(result.duration)}`;
   console.log(`\n${header}`);
 
-  for (const step of result.steps) {
-    console.log(formatStep(step));
-  }
+  printSteps(result.steps);
 
-  for (const step of result.steps) {
-    if (!step.passed && step.errorDetail) {
-      console.log(`\n  [${step.step}] Error detail:`);
-      console.error(step.errorDetail);
-    }
-  }
-
-  console.log('');
+  printErrors(result.steps);
 }
 
 /**
@@ -114,18 +98,9 @@ export function reportImageUpload(result: TestImageUploadResult): void {
     console.log(`  thumbUrl: ${result.picture.thumbUrl}`);
   }
 
-  for (const step of result.steps) {
-    console.log(formatStep(step));
-  }
+  printSteps(result.steps);
 
-  for (const step of result.steps) {
-    if (!step.passed && step.errorDetail) {
-      console.log(`\n  [${step.step}] Error detail:`);
-      console.error(step.errorDetail);
-    }
-  }
-
-  console.log('');
+  printErrors(result.steps);
 }
 
 /**
@@ -135,16 +110,7 @@ export function reportImagePipeline(result: TestImagePipelineResult): void {
   const header = `[${badge(result.passed)}] Image Pipeline — ${formatDuration(result.duration)}`;
   console.log(`\n${header}`);
 
-  for (const step of result.steps) {
-    console.log(formatStep(step));
-  }
+  printSteps(result.steps);
 
-  for (const step of result.steps) {
-    if (!step.passed && step.errorDetail) {
-      console.log(`\n  [${step.step}] Error detail:`);
-      console.error(step.errorDetail);
-    }
-  }
-
-  console.log('');
+  printErrors(result.steps);
 }
